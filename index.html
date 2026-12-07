@@ -142,6 +142,20 @@
             animation: marker-glow 2s infinite alternate ease-in-out;
         }
 
+
+        .poi-preview .user-location-marker { background:#2563a8; border:3px solid white; box-shadow:0 0 0 2px #2563a8; z-index:3; }
+        .trail-poi { display:grid; place-items:center; width:44px; height:44px; cursor:pointer; }
+        .trail-poi-icon { display:grid; place-items:center; width:30px; height:30px; border:2px solid white; border-radius:50%; background:#fffdf6; color:#263b35; box-shadow:0 2px 6px #0006; }
+        .trail-poi[data-kind="start"], .trail-poi[data-kind="end"] { z-index:1; }
+        .trail-poi[data-kind="start"] .trail-poi-icon { background:#285749; color:white; }
+        .trail-poi[data-kind="end"] .trail-poi-icon { background:#894733; color:white; }
+        .trail-poi[aria-pressed="true"] { z-index:2; }
+        .trail-poi[aria-pressed="true"] .trail-poi-icon { outline:3px solid #2563a8; }
+        .trail-poi-label { display:none; position:absolute; bottom:100%; left:50%; transform:translateX(-50%); width:max-content; max-width:145px; padding:3px 7px; background:#fffdf6; color:#263b35; border-radius:7px; box-shadow:0 2px 6px #0004; font-size:12px; font-weight:700; pointer-events:none; }
+        .trail-poi[data-kind="end"] .trail-poi-label { bottom:auto; top:100%; }
+        .trail-poi:is([data-kind="start"],[data-kind="end"],[aria-pressed="true"]) .trail-poi-label,
+        .poi-detail-zoom .trail-poi:is([data-kind="wc"],[data-kind="P"]) .trail-poi-label { display:block; }
+        .poi-preview #chart-panel.opacity-0 { visibility:hidden; pointer-events:none; }
         @keyframes marker-glow {
             0% { box-shadow: 0 0 6px rgba(255, 255, 255, 0.6), 0 2px 4px rgba(0, 0, 0, 0.3); }
             100% { box-shadow: 0 0 14px rgba(255, 255, 255, 1), 0 4px 10px rgba(0, 0, 0, 0.5); }
@@ -298,13 +312,24 @@
         </div>
 
         <!-- 底部主控列 -->
+
+        <section id="poi-list" hidden aria-label="沿途地點" class="pointer-events-auto w-full max-w-sm rounded-2xl border border-white/60 bg-[#f0ece1]/95 px-4 py-2 shadow-lg">
+            <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold">沿途地點</h2>
+                <button type="button" id="poi-list-close" class="p-2 text-sm underline">關閉</button>
+            </div>
+            <ul id="poi-list-items" class="max-h-[min(38vh,16rem)] overflow-y-auto"></ul>
+        </section>
+        <button type="button" id="poi-list-toggle" hidden aria-controls="poi-list" aria-expanded="false" class="pointer-events-auto self-end sm:self-center rounded-full border border-white/60 bg-[#f0ece1]/95 px-4 py-2 text-sm font-bold shadow-md">沿途地點</button>
         <section id="distance-panel" hidden aria-label="地點距離" class="pointer-events-auto w-full max-w-sm rounded-2xl border border-white/60 bg-[#f0ece1]/95 px-4 py-2 shadow-lg">
             <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0 text-sm" aria-live="polite">
                     <p id="distance-place" class="break-words font-bold"></p>
+                    <p id="distance-description" hidden class="max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-gray-700"></p>
                     <p id="distance-value"></p>
+                    <button type="button" id="poi-locate" hidden onclick="toggleGPS()" class="mt-1 rounded-lg bg-white px-2 py-2 text-sm font-bold text-blue-800">開啟定位，查看直線距離</button>
                 </div>
-                <button type="button" onclick="targetMarker = null; renderPlaceDistance()" class="shrink-0 p-2 text-xs underline">關閉</button>
+                <button type="button" id="distance-close" onclick="targetMarker = null; renderPlaceDistance()" class="shrink-0 p-2 text-xs underline">關閉</button>
             </div>
         </section>
         <div class="w-full max-w-sm bg-[#f0ece1]/90 backdrop-blur-xl rounded-full px-2 sm:px-5 py-2 flex justify-between items-center gap-1 pointer-events-auto border border-white/60 shadow-lg">
@@ -413,6 +438,9 @@
     <script>
         const urlParams = new URLSearchParams(window.location.search);
         const isViewOnly = urlParams.get('view') === '1' || urlParams.get('edit') !== '1';
+        const isPoiPreview = isViewOnly && !urlParams.has('s') &&
+            (urlParams.get('route') || '').split('/').pop() === 'Taipingbridge.kml';
+        document.body.classList.toggle('poi-preview', isPoiPreview);
         document.getElementById('editor-controls-right').hidden = isViewOnly;
         const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -628,6 +656,12 @@
             if(el) { el.classList.add('hidden'); el.classList.remove('flex'); }
         }
 
+        if (isPoiPreview) {
+            const updatePoiZoom = () => document.body.classList.toggle('poi-detail-zoom', map.getZoom() >= 16.75);
+            map.on('zoom', updatePoiZoom);
+            updatePoiZoom();
+        }
+
         map.on('load', () => {
             const routeUrl = urlParams.get('route');
             const shareData = urlParams.get('s');
@@ -799,10 +833,13 @@
                 }
                 
                 updateStatsUI(proj.routePoints, proj.totalAsc, proj.totalDesc);
-                document.getElementById('chart-panel').classList.remove('translate-y-[150%]', 'opacity-0');
-                chartVisible = true;
+                if (!isPoiPreview) {
+                    document.getElementById('chart-panel').classList.remove('translate-y-[150%]', 'opacity-0');
+                    chartVisible = true;
+                }
             }
 
+            if (isPoiPreview) updatePoiList(proj.markers || []);
             if (proj.markers) {
                 proj.markers.forEach(mData => renderMarker(mData));
             }
@@ -878,7 +915,98 @@
             return div;
         }
 
+
+        const poiKinds = {
+            start: ['↗', '路線起點'], end: ['■', '路線終點'],
+            wc: ['WC', ''], P: ['P', '']
+        };
+
+        function poiKind(place) {
+            if (Object.hasOwn(poiKinds, place.icon)) return place.icon;
+            if (['bus-front', 'triangle-alert', 'hammer', 'traffic-cone'].includes(place.icon)) return place.icon;
+            if (place.name.includes('入口')) return 'log-in';
+            if (place.name.includes('出口')) return 'log-out';
+            return /觀景|涼亭|藝術裝置/.test(place.name) ? 'camera' : 'map-pin';
+        }
+
+        function poiLabel(place) {
+            return poiKinds[poiKind(place)]?.[1] || place.name.split(/[|｜]/)[0].trim() || place.name;
+        }
+
+        function setPoiList(open) {
+            document.getElementById('poi-list').hidden = !open;
+            document.getElementById('poi-list-toggle').setAttribute('aria-expanded', String(open));
+        }
+
+        function updatePoiList(places) {
+            const toggle = document.getElementById('poi-list-toggle');
+            setPoiList(false);
+            toggle.hidden = places.length === 0;
+            toggle.onclick = () => {
+                const open = document.getElementById('poi-list').hidden;
+                if (open) {
+                    targetMarker = null;
+                    renderPlaceDistance();
+                    if (chartVisible) toggleChart();
+                }
+                setPoiList(open);
+            };
+            document.getElementById('poi-list-close').onclick = () => {
+                setPoiList(false);
+                toggle.focus();
+            };
+            const priority = ['start', 'end', 'wc', 'P', 'log-in', 'log-out'];
+            const rank = place => {
+                const index = priority.indexOf(poiKind(place));
+                return index < 0 ? priority.length : index;
+            };
+            document.getElementById('poi-list-items').replaceChildren(...[...places].sort((a, b) => rank(a) - rank(b)).map(place => {
+                const row = document.createElement('li');
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'w-full min-h-11 border-t border-gray-200 px-2 py-2 text-left text-sm hover:bg-white';
+                button.textContent = poiLabel(place);
+                button.onclick = () => {
+                    selectTrailPoi(place);
+                    map.easeTo({ center: [place.lng, place.lat], zoom: Math.max(map.getZoom(), 16), offset: [0, -65] });
+                    document.getElementById('distance-close').focus();
+                };
+                row.append(button);
+                return row;
+            }));
+        }
+
+        function selectTrailPoi(place) {
+            setPoiList(false);
+            if (chartVisible) toggleChart();
+            targetMarker = place;
+            renderPlaceDistance();
+        }
+
+        function renderTrailPoi(place) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'trail-poi';
+            const kind = poiKind(place);
+            button.dataset.kind = kind;
+            button.dataset.poiId = place.id;
+            button.setAttribute('aria-label', poiLabel(place));
+            button.setAttribute('aria-pressed', 'false');
+            const glyph = poiKinds[kind]?.[0];
+            button.innerHTML = '<span class="trail-poi-icon" aria-hidden="true">' +
+                (glyph ? '<strong class="text-xs">' + glyph + '</strong>' : '<i class="w-4 h-4" data-lucide="' + kind + '"></i>') +
+                '</span><span class="trail-poi-label" aria-hidden="true"></span>';
+            button.querySelector('.trail-poi-label').textContent = poiLabel(place);
+            button.onclick = () => selectTrailPoi(place);
+            routeMarkers.push(new maplibregl.Marker({ element: button }).setLngLat([place.lng, place.lat]).addTo(map));
+            lucide.createIcons({ root: button });
+        }
+
         function renderMarker(mData) {
+            if (isPoiPreview) {
+                renderTrailPoi(mData);
+                return;
+            }
             const el = document.createElement('div');
             el.className = 'custom-poi-marker';
             el.style.backgroundColor = mData.color || '#e27653';
@@ -1562,12 +1690,26 @@
 
         function renderPlaceDistance() {
             const panel = document.getElementById('distance-panel');
+            if (isPoiPreview) {
+                for (const marker of routeMarkers) {
+                    const el = marker.getElement();
+                    if (el.classList.contains('trail-poi')) {
+                        el.setAttribute('aria-pressed', String(Boolean(targetMarker) && el.dataset.poiId === String(targetMarker.id)));
+                    }
+                }
+                const description = document.getElementById('distance-description');
+                description.textContent = targetMarker?.desc || '';
+                description.hidden = !description.textContent;
+                document.getElementById('poi-locate').hidden = !targetMarker || isTracking;
+            }
             panel.hidden = !targetMarker;
             if (!targetMarker) return;
 
             const place = document.getElementById('distance-place');
             const value = document.getElementById('distance-value');
-            let message = '開啟定位以查看距離';
+            let message = isPoiPreview
+                ? (gpsStatus.textContent === '未允許定位' ? '請在瀏覽器設定中允許定位' : '')
+                : '開啟定位以查看距離';
             if (isTracking && lastPosition) {
                 const { latitude, longitude } = lastPosition.coords;
                 const km = getDistance(latitude, longitude, targetMarker.lat, targetMarker.lng);
@@ -1576,7 +1718,8 @@
             } else if (isTracking) {
                 message = gpsStatus.textContent === '暫時無法定位' ? '暫時無法定位，正在重試' : '定位中，請稍候';
             }
-            if (place.textContent !== targetMarker.name) place.textContent = targetMarker.name;
+            const label = isPoiPreview ? poiLabel(targetMarker) : targetMarker.name;
+            if (place.textContent !== label) place.textContent = label;
             if (value.textContent !== message) value.textContent = message;
         }
 
