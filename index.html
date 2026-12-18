@@ -99,6 +99,8 @@
         .trail-featured strong { display: block; font-size: 1.1rem; }
         .trail-featured-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 7px; font-size: .875rem; }
         .trail-loop { display: inline-block; padding: 3px 9px; border: 1px solid #8da17c; border-radius: 999px; color: #354e2b; font-size: .8rem; font-weight: 700; }
+        .route-direction { padding: 6px 10px; border: 1px solid #8da17c; border-radius: 999px; }
+        .route-direction[aria-pressed="true"] { background: #354e2b; color: white; }
         .trail-time { display: block; margin-top: 2px; color: #526542; font-size: .8rem; font-weight: 500; }
         .trail-featured dl { margin: 8px 0; font-size: .875rem; }
         .trail-featured dl div { display: flex; gap: 8px; margin: 3px 0; }
@@ -395,7 +397,11 @@
                     <p id="distance-description" hidden class="max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-gray-700"></p>
                     <p id="distance-value" hidden></p>
                 </div>
-                <button type="button" id="distance-close" onclick="targetMarker = null; renderPlaceDistance()" class="shrink-0 p-2 text-xs underline">關閉</button>
+                <button type="button" id="distance-close" onclick="chooseRouteDirection()" class="shrink-0 p-2 text-xs underline">關閉</button>
+            </div>
+            <div id="route-directions" hidden class="mt-1 text-xs" aria-label="步行方向">
+                <button id="route-to-start" type="button" onclick="chooseRouteDirection('start')" class="route-direction">往起點</button>
+                <button id="route-to-end" type="button" onclick="chooseRouteDirection()" class="route-direction">往終點</button>
             </div>
         </section>
         <div class="w-full max-w-sm bg-[#f0ece1]/90 backdrop-blur-xl rounded-full px-2 sm:px-5 py-2 flex justify-between items-center gap-1 pointer-events-auto border border-white/60 shadow-lg">
@@ -871,6 +877,7 @@
             }
             currentProjectId = id;
             targetMarker = null;
+            routeDirection = 'end';
             renderPlaceDistance();
             if (!isViewOnly) saveToLocal();
             const proj = projects[id];
@@ -1754,9 +1761,109 @@
         const gpsStatus = document.getElementById('gps-status');
         let lastPosition = null;
 
+        let routeDirection = 'end';
+
+        function nearestRoutePosition(points, lat, lng, uncertainty = 0) {
+            const lngScale = Math.cos(lat * Math.PI / 180);
+            const candidates = [];
+            let nearest = null;
+            for (let i = 1; i < points.length; i++) {
+                const a = points[i - 1], b = points[i];
+                const dx = (b.lng - a.lng) * lngScale, dy = b.lat - a.lat;
+                const lengthSquared = dx * dx + dy * dy;
+                if (!lengthSquared) continue;
+                const fraction = Math.min(1, Math.max(0,
+                    ((lng - a.lng) * lngScale * dx + (lat - a.lat) * dy) / lengthSquared));
+                const offset = getDistance(lat, lng,
+                    a.lat + (b.lat - a.lat) * fraction, a.lng + (b.lng - a.lng) * fraction) * 1000;
+                const candidate = { index: i - 1, fraction, offset, dist: a.dist + (b.dist - a.dist) * fraction };
+                candidates.push(candidate);
+                if (!nearest || offset < nearest.offset) nearest = candidate;
+            }
+            if (nearest) {
+                nearest.ambiguous = candidates.some(other =>
+                    other.offset <= nearest.offset + uncertainty && Math.abs(other.dist - nearest.dist) > 0.1);
+            }
+            return nearest;
+        }
+
+        function remainingRouteStats(points, from, to) {
+            const km = Math.abs(to.dist - from.dist);
+            const forward = to.dist >= from.dist;
+            const first = forward ? from : to;
+            const last = forward ? to : from;
+            let ascent = 0;
+            for (let i = first.index; i <= last.index; i++) {
+                const begin = i === first.index ? first.fraction : 0;
+                const end = i === last.index ? last.fraction : 1;
+                const rise = (points[i + 1].ele - points[i].ele) * (end - begin);
+                if (Number.isFinite(rise)) ascent += Math.max(0, forward ? rise : -rise);
+            }
+            return { km, ascent: Math.round(ascent), minutes: Math.round(km * 20 + ascent / 10) };
+        }
+
+        function visitorRouteMessage(points, oneWay) {
+            if (!isTracking) return '開啟定位以估算沿步道的剩餘時間';
+            if (!lastPosition) {
+                return gpsStatus.textContent === '暫時無法定位' ? '暫時無法定位，正在重試' : '定位中，請稍候';
+            }
+            const { latitude, longitude, accuracy } = lastPosition.coords;
+            if (!Number.isFinite(accuracy) || accuracy > 50) return '定位誤差較大，確認位置中';
+            const from = nearestRoutePosition(points, latitude, longitude, accuracy);
+            if (!from || from.offset > 50) return '目前離步道路線較遠，靠近後顯示估算';
+            if (from.ambiguous) return '附近有多段路線，確認位置中';
+
+            const lastIndex = points.length - 1;
+            const to = targetMarker
+                ? nearestRoutePosition(points, targetMarker.lat, targetMarker.lng, 5)
+                : routeDirection === 'start'
+                    ? { index: 0, fraction: 0, dist: points[0].dist }
+                    : { index: lastIndex - 1, fraction: 1, dist: points[lastIndex].dist };
+            if (!to || to.offset > 40 || to.ambiguous) return '這個地標無法對應到步道上的單一位置';
+            if (oneWay && to.dist < from.dist - 0.02) return '這個地標在後方，請依現場單向動線前進';
+
+            const { km, ascent, minutes } = remainingRouteStats(points, from, to);
+            const distance = km < 1 ? Math.round(km * 1000) + ' 公尺' : km.toFixed(2) + ' 公里';
+            const duration = minutes >= 60
+                ? Math.floor(minutes / 60) + ' 小時' + (minutes % 60 ? ' ' + minutes % 60 + ' 分' : '')
+                : minutes ? minutes + ' 分鐘' : '不到 1 分鐘';
+            return '剩 ' + distance + ' · 約 ' + duration + ' · 爬升 ' + ascent + ' 公尺';
+        }
+
+        function renderVisitorRoute(panel, label, oneWay) {
+            const points = projects[currentProjectId]?.routePoints || [];
+            const hasRoute = points.length > 1;
+            panel.hidden = !(targetMarker || (isTracking && hasRoute));
+            const destination = targetMarker ? label : routeDirection === 'start' ? '起點' : '終點';
+            const title = document.getElementById('distance-place');
+            const value = document.getElementById('distance-value');
+            const directions = document.getElementById('route-directions');
+            const startButton = document.getElementById('route-to-start');
+            const endButton = document.getElementById('route-to-end');
+            directions.hidden = !hasRoute || !isTracking || oneWay;
+            startButton.setAttribute('aria-pressed', String(!targetMarker && routeDirection === 'start'));
+            endButton.setAttribute('aria-pressed', String(!targetMarker && routeDirection === 'end'));
+            document.getElementById('distance-close').hidden = !targetMarker;
+            value.hidden = !hasRoute;
+            const heading = '往' + destination;
+            if (title.textContent !== heading) title.textContent = heading;
+            const message = hasRoute ? visitorRouteMessage(points, oneWay) : '';
+            if (value.textContent !== message) value.textContent = message;
+        }
+
+        function chooseRouteDirection(direction = 'end') {
+            targetMarker = null;
+            routeDirection = direction;
+            renderPlaceDistance();
+        }
+
         function renderPlaceDistance() {
             const panel = document.getElementById('distance-panel');
             if (isViewOnly) {
+                const routeUrl = urlParams.get('route') || '';
+                const oneWay = /(?:^|\/)(?:Taipingbridge|Yunzhinan_trail)\.kml$/i.test(routeUrl);
+                if (oneWay) routeDirection = 'end';
+                renderVisitorRoute(panel, targetMarker ? poiLabel(targetMarker) : '', oneWay);
                 for (const marker of routeMarkers) {
                     const el = marker.getElement();
                     if (el.classList.contains('trail-poi')) {
@@ -1766,6 +1873,7 @@
                 const description = document.getElementById('distance-description');
                 description.textContent = targetMarker?.desc || '';
                 description.hidden = !description.textContent;
+                return;
             }
             panel.hidden = !targetMarker;
             if (!targetMarker) return;
