@@ -1,8 +1,8 @@
 const trails = [
+    ['太平村｜太平雲梯環狀路線', 'Taipingbridge.kml'],
     ['太平村｜仙人堀杉林步道', 'Cedar Wooden Prank.kml'],
     ['太平村｜大巃頂步道', 'dalonding_trail.kml'],
     ['太平村｜梨仔腳山', 'Lizijao_trail.kml'],
-    ['太平村｜太平雲梯環狀路線', 'Taipingbridge.kml'],
     ['太平村｜孝子路步道', 'Xiaozilu_trail.kml'],
     ['太平村｜雲之南茶園步道', 'Yunzhinan_trail.kml'],
     ['瑞里村｜野薑花溪步道', 'Ginger-FlowerTrail.kml'],
@@ -25,23 +25,40 @@ const trailSearch = document.getElementById('trail-search');
 const trailList = document.getElementById('trail-list');
 const noTrails = document.getElementById('trail-empty');
 
+const featuredTrail = document.getElementById('trail-featured').content.querySelector('a');
+
 function renderTrails() {
     const query = trailSearch.value.trim().normalize('NFKC').toLowerCase();
-    const rows = trails.filter(([label, file]) =>
-        (label + ' ' + file).normalize('NFKC').toLowerCase().includes(query)
-    ).map(([label, file]) => {
+    const rows = [];
+    let currentVillage;
+    for (const [label, file] of trails) {
+        const isFeatured = file === 'Taipingbridge.kml';
+        const searchText = label + ' ' + file + (isFeatured ? ' ' + featuredTrail.textContent : '');
+        if (!searchText.normalize('NFKC').toLowerCase().includes(query)) continue;
+
+        const [village, name] = label.includes('｜') ? label.split('｜') : ['其他路線', label];
         const li = document.createElement('li');
-        const link = document.createElement('a');
+        const link = isFeatured ? featuredTrail.cloneNode(true) : document.createElement('a');
         const params = new URLSearchParams({ route: './route/' + encodeURIComponent(file), view: '1' });
         link.href = '?' + params;
-        link.textContent = label;
-        const arrow = document.createElement('span');
-        arrow.textContent = '›';
-        arrow.setAttribute('aria-hidden', 'true');
-        link.append(arrow);
+
+        if (!isFeatured) {
+            if (village !== currentVillage) {
+                const heading = document.createElement('li');
+                heading.className = 'trail-group';
+                heading.textContent = village;
+                rows.push(heading);
+                currentVillage = village;
+            }
+            link.textContent = name;
+            const arrow = document.createElement('span');
+            arrow.textContent = '›';
+            arrow.setAttribute('aria-hidden', 'true');
+            link.append(arrow);
+        }
         li.append(link);
-        return li;
-    });
+        rows.push(li);
+    }
     trailList.replaceChildren(...rows);
     noTrails.hidden = rows.length > 0;
 }
