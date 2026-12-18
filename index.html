@@ -96,7 +96,6 @@
             background: #e8eddf;
             font-weight: 400;
         }
-        #trail-list .trail-featured:hover, #trail-list .trail-featured:focus-visible { background: #dce6ce; }
         .trail-featured strong { display: block; font-size: 1.1rem; }
         .trail-featured-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 7px; font-size: .875rem; }
         .trail-loop { display: inline-block; padding: 3px 9px; border: 1px solid #8da17c; border-radius: 999px; color: #354e2b; font-size: .8rem; font-weight: 700; }
@@ -105,8 +104,7 @@
         .trail-featured dl div { display: flex; gap: 8px; margin: 3px 0; }
         .trail-featured dt { flex: 0 0 4em; font-weight: 600; }
         .trail-featured dd { margin: 0; }
-        #trail-list .trail-featured:focus-visible { outline: 2px solid #354e2b; outline-offset: 2px; }
-        .trail-featured-action {
+        #trail-list .trail-featured-action {
             display: flex;
             align-items: center;
             justify-content: center;
@@ -114,6 +112,7 @@
             min-height: 44px;
             margin-top: 14px;
             padding: 8px 14px;
+            border: 0;
             border-radius: 10px;
             background: #354e2b;
             color: #fff;
@@ -121,7 +120,22 @@
             font-weight: 800;
         }
         .trail-featured-action span { font-size: 1.3em; line-height: 1; }
-        .trail-featured:hover .trail-featured-action, .trail-featured:focus-visible .trail-featured-action { background: #263d20; }
+        #trail-list .trail-featured-action:hover, #trail-list .trail-featured-action:focus-visible { background: #263d20; }
+        #trail-list .trail-start-link, #trail-list .trail-list-start {
+            display: inline-flex;
+            justify-content: flex-start;
+            gap: 6px;
+            color: #354e2b;
+            font-size: .8rem;
+            border: 1px solid #8da17c;
+            border-radius: 999px;
+            padding: 7px 10px;
+        }
+        #trail-list .trail-list-start { margin: 0 6px 8px; }
+        #trail-list li:has(> .trail-list-start) { border-bottom: 1px solid #dcded2; }
+        #trail-list li:has(> .trail-list-start) > a:first-child { border-bottom: 0; padding-bottom: 6px; }
+        #trail-list .trail-featured dl div { flex-wrap: wrap; align-items: center; }
+        .trail-featured dt:has(.trail-loop) { flex-basis: auto; }
         .trail-featured .trail-itinerary { display: block; margin-top: 10px; padding-top: 10px; border-top: 1px solid #ccd7bd; }
         .trail-itinerary dd { margin-top: 3px; line-height: 1.55; }
         #trail-picker .trail-source { margin: 0 18px 16px; }
@@ -241,15 +255,16 @@
         <p id="trail-empty" role="status" hidden>找不到符合的步道，請試試其他關鍵字。</p>
         <p class="trail-source">本站收錄的步道軌跡來自健行筆記使用者分享。時間由本站估算，實際走法與所需時間可能不同。</p>
         <template id="trail-featured">
-            <a class="trail-featured">
+            <div class="trail-featured">
                 <strong>太平雲梯環狀路線</strong>
                 <div class="trail-featured-summary"><span class="trail-loop">回到起點</span><span>約 2 小時 30 分</span></div>
                 <dl>
-                    <div><dt>起點</dt><dd>太平雲梯服務中心旁</dd></div>
+                    <div><dt><span class="trail-loop">步道起點</span></dt><dd>太平雲梯服務中心旁</dd></div>
                     <div class="trail-itinerary"><dt>沿途路線</dt><dd>太平雲梯－<wbr>雲之南茶園步道－<wbr>孝子路步道－<wbr>太平老街</dd></div>
                 </dl>
-                <span class="trail-featured-action">查看路線 <span aria-hidden="true">→</span></span>
-            </a>
+                <a class="trail-start-link">導航到起點 <span aria-hidden="true">↗</span></a>
+                <a class="trail-featured-action">查看路線 <span aria-hidden="true">→</span></a>
+            </div>
         </template>
     </dialog>
 
