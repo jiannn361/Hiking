@@ -98,6 +98,9 @@
         }
         #trail-list .trail-featured:hover, #trail-list .trail-featured:focus-visible { background: #dce6ce; }
         .trail-featured strong { display: block; font-size: 1.1rem; }
+        .trail-featured-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 7px; font-size: .875rem; }
+        .trail-loop { display: inline-block; padding: 3px 9px; border: 1px solid #8da17c; border-radius: 999px; color: #354e2b; font-size: .8rem; font-weight: 700; }
+        .trail-time { display: block; margin-top: 2px; color: #526542; font-size: .8rem; font-weight: 500; }
         .trail-featured dl { margin: 8px 0; font-size: .875rem; }
         .trail-featured dl div { display: flex; gap: 8px; margin: 3px 0; }
         .trail-featured dt { flex: 0 0 4em; font-weight: 600; }
@@ -240,10 +243,9 @@
         <template id="trail-featured">
             <a class="trail-featured">
                 <strong>太平雲梯環狀路線</strong>
+                <div class="trail-featured-summary"><span class="trail-loop">回到起點</span><span>約 2 小時 30 分</span></div>
                 <dl>
                     <div><dt>起點</dt><dd>太平雲梯服務中心旁</dd></div>
-                    <div><dt>步行時間</dt><dd>約 2 小時 30 分（依軌跡估算）</dd></div>
-                    <div><dt>回到起點</dt><dd>是，回到服務中心附近</dd></div>
                     <div class="trail-itinerary"><dt>沿途路線</dt><dd>太平雲梯－<wbr>雲之南茶園步道－<wbr>孝子路步道－<wbr>太平老街</dd></div>
                 </dl>
                 <span class="trail-featured-action">查看路線 <span aria-hidden="true">→</span></span>
